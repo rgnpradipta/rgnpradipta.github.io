@@ -3,16 +3,19 @@ html.rp-skip-launch #rp-launch{display:none!important;animation:none!important}
 #rp-launch{position:fixed;inset:0;z-index:2147483647;display:none;place-items:center;background:#F4ECE1;color:#7A5C47;pointer-events:none}
 #rp-launch.ready{display:grid}
 #rp-launch svg{width:clamp(96px,18vw,144px);height:auto;overflow:visible}
-#rp-launch path{stroke-dasharray:var(--length);stroke-dashoffset:var(--length);opacity:0}
+/* Fixed SVG units for the three RP strokes, including round-cap clearance. */
+#rp-launch path{stroke-dasharray:40 40;stroke-dashoffset:40;opacity:0}
+#rp-launch path:nth-child(2){stroke-dasharray:37 37;stroke-dashoffset:37}
+#rp-launch path:nth-child(3){stroke-dasharray:266 266;stroke-dashoffset:266}
 #rp-launch.writing{animation:rpSignatureReveal 3.2s ease-in-out both}
 #rp-launch.writing svg{animation:rpSignatureExit 3.2s ease-in-out both}
 #rp-launch.writing path{animation:rpSignatureDraw .32s ease-in-out .08s forwards}
 #rp-launch.writing path:nth-child(2){animation-delay:.4s;animation-duration:.34s}
 #rp-launch.writing path:nth-child(3){animation-delay:.79s;animation-duration:1.34s;animation-timing-function:cubic-bezier(.25,.1,.65,1)}
-@keyframes rpSignatureDraw{from{opacity:1;stroke-dashoffset:var(--length)}to{opacity:1;stroke-dashoffset:0}}
+@keyframes rpSignatureDraw{from{opacity:1}to{opacity:1;stroke-dashoffset:0}}
 @keyframes rpSignatureReveal{0%,76%{opacity:1;visibility:visible}100%{opacity:0;visibility:hidden}}
 @keyframes rpSignatureExit{0%,76%{transform:scale(1)}100%{transform:scale(1.045)}}
-@media(prefers-reduced-motion:reduce){#rp-launch.ready path{opacity:1;stroke-dasharray:none;stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){#rp-launch.ready path{opacity:1;stroke-dasharray:none!important;stroke-dashoffset:0!important}}
 main[data-view]:not([hidden]){visibility:visible;opacity:1}
 main[data-view] .route-will-reveal{opacity:1;transform:none}
 </style><style id="mobile-polish-v100">
@@ -21,7 +24,7 @@ main[data-view] .route-will-reveal{opacity:1;transform:none}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.highlight-body:hover .rp-arrow-icon,#cases>a.primary:hover .rp-arrow-icon{transform:translate(2px,-2px)}}
 @media(prefers-reduced-motion:no-preference){.prof-card:active .prof-arrow{transform:translate(2px,-2px)}}
 @media(max-width:600px){main[data-view=home] .prof-card .prof-value{overflow-wrap:normal;word-break:normal;text-wrap:balance}main[data-view=home] .prof-card small{text-wrap:pretty;line-height:1.45}main[data-view=home] .prof-card.alma small{width:100%}main[data-view=home] .alma-year-sep{display:none}main[data-view=home] .alma-year{display:block;margin-top:3px;font-weight:600;color:var(--accent)}main[data-view=home] .prof-card .prof-arrow{font-size:16px}}
-</style><meta name="rp-build" content="111"><script id="rp-auto-update">
+</style><meta name="rp-build" content="112"><script id="rp-auto-update">
 (()=>{const build=document.querySelector('meta[name="rp-build"]').content;let busy=false,last=0;const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;async function check(){if(!standalone()||document.visibilityState==='hidden'||busy||Date.now()-last<4000)return;busy=true;last=Date.now();try{const url=new URL(location.href);url.searchParams.delete('_rp_build');url.searchParams.set('_rp_check',String(Date.now()));const response=await fetch(url.href,{cache:'no-store',credentials:'same-origin'});if(!response.ok)return;const doc=new DOMParser().parseFromString(await response.text(),'text/html');const latest=doc.querySelector('meta[name="rp-build"]')?.content;if(!latest||latest===build||!/^\d+$/.test(latest)||Number(latest)<=Number(build))return;const target=new URL(location.href);if(target.searchParams.get('_rp_build')===latest)return;target.searchParams.delete('_rp_check');target.searchParams.set('_rp_build',latest);location.replace(target.href)}catch(e){/* Offline or unavailable: keep current page. */}finally{busy=false}}window.addEventListener('pageshow',check);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});window.addEventListener('focus',check);window.addEventListener('online',check);if(document.readyState==='complete')check();else window.addEventListener('load',check,{once:true})})();
 </script><style id="clinical-compact-v106">
 /* Clinical Cases — two complete rows in a typical desktop viewport. */
@@ -66,21 +69,44 @@ main[data-view] .route-will-reveal{opacity:1;transform:none}
  }
 }
 </style></head><body><div id="rp-launch" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 94" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V56"/><path d="M12 35 C12 21 24 12 35 18"/><path d="M45 82V25 C45 7 57 5 68 11 C76 15 79 15 87 11 C100 4 111 13 110 29 C109 43 101 60 95 53 C91 49 89 40 84 40 C79 40 76 54 71 55 C63 58 45 39 45 25"/></g></svg></div><script id="rp-opening-failsafe">(function(){
- var el=document.getElementById('rp-launch'),started=false;
- function clear(){el.remove();document.removeEventListener('visibilitychange',start)}
- if(document.documentElement.classList.contains('rp-skip-launch'))return clear();
+ var el=document.getElementById('rp-launch'),started=false,hiddenAt=null,timer;
+ var standalone=navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches;
+ var skip=document.documentElement.classList.contains('rp-skip-launch');
+ var updating=standalone&&new URLSearchParams(location.search).get('_rp_build')===document.querySelector('meta[name="rp-build"]').content&&performance.getEntriesByType('navigation')[0]?.type==='navigate';
+ function clear(){
+  clearTimeout(timer);
+  el.classList.remove('ready','writing');
+  if(!standalone)el.remove();
+ }
  function start(){
   if(started||document.hidden||document.prerendering)return;
   started=true;
-  var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(clear,reduced?650:3600);
-  el.classList.add('ready');
-  el.querySelectorAll('path').forEach(function(path){
-   path.style.setProperty('--length',Math.ceil(path.getTotalLength())+2);
-  });
-  if(!reduced)requestAnimationFrame(function(){requestAnimationFrame(function(){el.classList.add('writing')})});
+  if(skip&&!updating)return clear();
+  play();
  }
- document.addEventListener('visibilitychange',start);
+ function play(){
+  document.documentElement.classList.remove('rp-skip-launch');
+  clearTimeout(timer);
+  var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  timer=setTimeout(clear,reduced?650:3600);
+  el.classList.remove('writing');
+  el.classList.add('ready');
+  if(!reduced)requestAnimationFrame(function(){requestAnimationFrame(function(){
+   if(el.classList.contains('ready'))el.classList.add('writing');
+  })});
+ }
+ document.addEventListener('visibilitychange',function(){
+  if(document.hidden){
+   if(standalone&&started){hiddenAt=Date.now();clear()}
+   return;
+  }
+  if(!started)return start();
+  if(standalone&&hiddenAt!==null){
+   var elapsed=Date.now()-hiddenAt;
+   hiddenAt=null;
+   if(elapsed>=30000&&!document.querySelector('dialog[open]'))play();
+  }
+ });
  document.addEventListener('prerenderingchange',start,{once:true});
  window.addEventListener('pageshow',function(e){if(e.persisted)clear();else start()});
  start();
