@@ -1,0 +1,10 @@
+dialog.clip-editor{box-sizing:border-box;width:min(94vw,660px);max-width:94vw;max-height:94dvh;margin:auto;padding:clamp(12px,3vw,22px);color:inherit;border:1px solid var(--line);border-radius:20px;background:var(--card,#fffaf4);overflow:auto}
+.clip-editor::backdrop{background:#261e17a6;backdrop-filter:blur(8px)}
+.clip-editor fieldset{border:0;margin:0;padding:0;min-width:0}
+.clip-editor .clip-head,.clip-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.clip-actions{justify-content:center;margin:0}
+.clip-editor label{display:grid;grid-template-columns:42px minmax(50px,1fr) 80px auto;gap:8px;align-items:center;margin:12px 0;font-size:13px}
+.clip-editor input[type=range]{padding:0;min-width:0;width:100%;accent-color:var(--accent,#765239);cursor:pointer}
+.clip-editor input[type=number]{width:100%;min-width:0;padding:8px 4px;border:1px solid var(--line);border-radius:8px;font-size:16px;text-align:center}
+.clip-editor button,.clip-actions button{cursor:pointer;padding:10px 13px;border-radius:12px;font-size:14px}
+.clip-editor small,.clip-editor output{font-size:13px;color:var(--muted)}

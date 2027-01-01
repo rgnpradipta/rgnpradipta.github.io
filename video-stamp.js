@@ -19,7 +19,7 @@ async function loadEncoder(){
  throw Error('Pemroses watermark tidak dapat dimuat. Periksa koneksi lalu pilih ulang video.');
 }
 
-export async function stampVideo(file,progress){
+export async function stampVideo(file,progress,trim,alreadyMarked=false){
  if(!window.VideoEncoder||!window.VideoDecoder)throw Error('Watermark video membutuhkan Chrome desktop terbaru atau browser dengan WebCodecs.');
  const m=await (encoder??=loadEncoder());
  const input=new m.Input({source:new m.BlobSource(file),formats:m.ALL_FORMATS});
@@ -33,18 +33,20 @@ export async function stampVideo(file,progress){
   const canvas=document.createElement('canvas');
   const width=canvas.width=even(w),height=canvas.height=even(h);
   const ctx=canvas.getContext('2d',{alpha:false});
-  const bitrate=Math.floor(Math.min(10000000,Math.max(500000,width*height*5),22*1024*1024*8/duration-160000));
+  const bitrate=Math.floor(Math.min(10000000,Math.max(500000,width*height*5),22*1024*1024*8/(trim?trim.end-trim.start:duration)-160000));
   if(bitrate<160000)throw Error('Video terlalu panjang. Potong video dan coba lagi.');
   const mp4=await m.canEncodeVideo('avc',{width,height,bitrate});
+  const useAAC=trim&&mp4&&await m.canEncodeAudio('aac');
   const output=new m.Output({format:mp4?new m.Mp4OutputFormat():new m.WebMOutputFormat(),target:new m.BufferTarget()});
   let frames=0;
   const conversion=await m.Conversion.init({
-   input,output,tracks:'primary',tags:{},
+   input,output,tracks:'primary',tags:{},trim,copy:trim?false:undefined,
+   audio:useAAC?{codec:'aac'}:undefined,
    video:{
     codec:mp4?'avc':'vp8',width,height,fit:'contain',bitrate,allowTransformationMetadata:false,
     process(sample){
      sample.draw(ctx,0,0,width,height);
-     stampRP(ctx,width,height);
+     if(!alreadyMarked)stampRP(ctx,width,height);
      frames++;
      return canvas;
     }
