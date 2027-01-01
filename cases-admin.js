@@ -1,3 +1,4 @@
+import {stampVideo} from './video-stamp.js?v=1';
 import {isVideo,videoExtension,checkVideo,videoControls} from './case-video.js?v=1';
 import {makeReveal} from './reveal.js?v=53';
 import {stampRP} from './rp-stamp.js?v=52';
@@ -44,7 +45,7 @@ function renderPhotos(){previewSlider();
 $('drop-status').textContent=media().length?photos.length+' foto dan '+videos.length+' video siap ditinjau. Klik Simpan kasus untuk menyimpan.':'Belum ada file dipilih.';const host=$('photos');host.replaceChildren();
  for(const items of [photos,videos])items.forEach((p,i)=>{
  const video=items===videos;
- const el=document.createElement('div');el.className='photo-row';if(video){el.append(videoControls(p.url))}else{const img=document.createElement('img');img.alt='Preview foto '+(i+1);if(p.url)img.src=p.url;el.append(img);const cropButton=document.createElement('button');cropButton.type='button';cropButton.className='crop-open';cropButton.textContent=p.cropState?'Edit crop / zoom':'Crop / zoom foto';cropButton.onclick=()=>openCrop(p);el.append(cropButton)}
+ const el=document.createElement('div');el.className='photo-row';if(video){el.append(videoControls(p.url));if(p.stamped||/-rp\.(mp4|webm)$/.test(p.file_path)){const note=document.createElement('small');note.textContent='✓ Watermark RP sudah terpasang';el.append(note)}}else{const img=document.createElement('img');img.alt='Preview foto '+(i+1);if(p.url)img.src=p.url;el.append(img);const cropButton=document.createElement('button');cropButton.type='button';cropButton.className='crop-open';cropButton.textContent=p.cropState?'Edit crop / zoom':'Crop / zoom foto';cropButton.onclick=()=>openCrop(p);el.append(cropButton)}
  for(const k of ['caption_en','caption_id']){const label=document.createElement('label');label.textContent=(video?'Keterangan video '+(i+1):i===0?'Deskripsi Before':i===1?'Deskripsi After':'Keterangan foto '+(i+1))+(k==='caption_en'?' · EN':' · ID');const input=document.createElement('textarea');input.rows=3;input.maxLength=250;input.value=p[k]||'';input.oninput=()=>{p[k]=input.value;dirty=true};label.append(input);el.append(label)}if(!video){const cover=document.createElement('label');cover.className='check';const radio=document.createElement('input');radio.type='radio';radio.name='cover-pick';radio.checked=p.cover;radio.onchange=()=>{photos.forEach(x=>x.cover=x===p);dirty=true};cover.append(radio,document.createTextNode(' Cover'));el.append(cover)}
  const actions=document.createElement('div');actions.className='photo-actions';for(const [label,fn] of [['↑',()=>{if(i>0)[items[i-1],items[i]]=[items[i],items[i-1]]}],['↓',()=>{if(i<items.length-1)[items[i+1],items[i]]=[items[i],items[i+1]]}],['Lepaskan',()=>{if(p.url?.startsWith('blob:'))URL.revokeObjectURL(p.url);items.splice(i,1);if(!video&&!items.some(x=>x.cover)&&items.length)items[0].cover=true}]] ){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{fn();dirty=true;renderPhotos()};actions.append(b)}el.append(actions);host.append(el)})}
 // Local crop editor: no image leaves the browser before Save case.
@@ -128,13 +129,19 @@ async function addFiles(items){if(busy||fields.disabled||selecting)return;if(!$(
    const video=videoExtension(file);
    if(!video&&!['image/jpeg','image/png','image/webp'].includes(file.type)){errors.push('Format tidak didukung.');continue}
    if(!file.size||file.size>25*1024*1024){errors.push('File kosong atau lebih dari 25 MiB.');continue}
-   const url=URL.createObjectURL(file);
+   let url,ready=file;
    try{
+    if(video){
+     const report=n=>$('drop-status').textContent='Memasang watermark RP · video '+(videos.length+1)+' · '+Math.round(n*100)+'%';
+     report(0);
+     ready=await stampVideo(file,report);
+    }
+    url=URL.createObjectURL(ready);
     if(video)await checkVideo(url);
     else{const image=new Image();image.src=url;await image.decode()}
-    (video?videos:photos).push({file,url,caption_en:'',caption_id:'',cover:!video&&!photos.length});
+    (video?videos:photos).push({file:ready,stamped:!!video,url,caption_en:'',caption_id:'',cover:!video&&!photos.length});
     added++;dirty=true;
-   }catch(e){URL.revokeObjectURL(url);errors.push(video?'Video tidak terbaca. Coba MP4 H.264.':'Foto tidak dapat dibaca.')}
+   }catch(e){if(url)URL.revokeObjectURL(url);errors.push(video?(e.message||'Watermark gagal diproses.'):'Foto tidak dapat dibaca.')}
   }
   renderPhotos();
   const msg=added+' file ditambahkan. '+photos.length+' foto dan '+videos.length+' video.'+(errors.length?' '+errors.length+' file ditolak. '+[...new Set(errors)].join(' '):'');
@@ -186,6 +193,7 @@ async function cleanImage(file){const url=URL.createObjectURL(file);try{const im
  stampRP(ctx,canvas.width,canvas.height);
  return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Konversi foto gagal')),'image/jpeg',.92))}finally{URL.revokeObjectURL(url)}}
 f.onsubmit=async e=>{e.preventDefault();if(busy)return;const patch={};for(const k of keys)patch[k]=f.elements[k].value.trim();patch.category_id=patch.category_id||null;patch.featured=f.elements.featured.checked;patch.sort_order=Number(f.elements.sort_order.value)||0;patch.publication_confirmed=$('deidentified').checked;const items=media();
+ if(videos.some(p=>p.file&&!p.stamped))return say('Watermark belum terpasang. Pilih ulang video.');
  if(videos.length&&!photos.length)patch.documentation_layout='classic';
  else if(videos.length&&photos.length===1)patch.documentation_layout='single';
  else if(patch.status==='published'&&layout.value!=='classic'){
@@ -195,7 +203,7 @@ f.onsubmit=async e=>{e.preventDefault();if(busy)return;const patch={};for(const 
 }if(!patch.title_en){say('Judul EN wajib diisi.');return}if((items.some(p=>p.file)||patch.status==='published')&&!patch.publication_confirmed){say('Konfirmasi anonimisasi dan izin wajib.');return}if(patch.status==='published'&&!confirm('Publikasikan dokumentasi yang sudah dianonimkan dan diizinkan?'))return;busy=true;fields.disabled=true;let caseId=current?.id;try{if(!await isAdmin(c))throw Error('Login admin ulang.');const draft={...patch,status:'draft',featured:false};if(caseId)assert(await c.from('clinical_cases').update(draft).eq('id',caseId).select('id').single());else{const r=assert(await c.from('clinical_cases').insert(draft).select('id').single());caseId=r.id;current=r}for(let i=0;i<items.length;i++){const p=items[i];if(p.file){
  const ext=videoExtension(p.file);
  say('Mengunggah '+(ext?'video':'foto')+' · '+(i+1)+' / '+items.length);
- const path=caseId+'/'+crypto.randomUUID()+(ext?'.'+ext:'-rp.jpg');
+ const path=caseId+'/'+crypto.randomUUID()+(ext?'-rp.'+ext:'-rp.jpg');
  const blob=ext?p.file:await cleanImage(p.file);
  if(!ext&&blob.size>10485760)throw Error('Foto setelah kompresi melebihi 10 MiB. Kurangi resolusi foto.');
  assert(await bucket().upload(path,blob,{contentType:ext?p.file.type:'image/jpeg',upsert:false,cacheControl:'60'}));
@@ -227,7 +235,7 @@ async function translateJobs(jobs,from,to,report){
 async function translateAll(from,to){if(busy||translating)return;if(!desktopTranslationAvailable()){$('translate-status').textContent='Auto Translate hanya tersedia di Chrome desktop yang mendukung. Isi manual jika menggunakan HP.';return;}const jobs=targets(from,to);const overwrite=$('translate-overwrite').checked;if(overwrite&&jobs.some(j=>j.old.trim())&&!confirm('Ganti isi terjemahan yang sudah ada?'))return;const pending=jobs.filter(j=>overwrite||!j.old.trim());if(!pending.length){say('Isi bahasa sumber atau cek kolom tujuan.');return}translating=busy=true;fields.disabled=true;try{await translateJobs(pending,from,to,t=>{say(t);$('translate-status').textContent=t});dirty=true;renderPhotos()}catch(e){say(fail(e))}finally{translating=busy=false;fields.disabled=false}}
 $('translate-en').onclick=()=>translateAll('id','en');$('translate-id').onclick=()=>translateAll('en','id');
 
-window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(dirty||selecting){e.preventDefault();e.returnValue=''}});
 (async()=>{try{c=await clientForPortfolio();if(!await isAdmin(c)){location.replace('admin.html');return}$('gate').hidden=true;$('work').hidden=false;await categories();await list();initBatch();c.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){dirty=false;location.replace('admin.html')}})}catch(e){$('gate').hidden=false;$('gate').textContent='Gagal membuka editor: '+fail(e)}})();
 function initBatch(){
  import('./batch.js?v=56').then(({mountBatch})=>mountBatch({c,isAdmin,assert,cleanImage,openCrop,exact,translateJobs,list,blocked:()=>busy||selecting||translating})).catch(()=>{$('many-mode').textContent='Muat ulang Upload Banyak Kasus';$('many-mode').onclick=()=>location.reload()});
