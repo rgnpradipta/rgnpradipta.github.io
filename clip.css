@@ -8,3 +8,9 @@ dialog.clip-editor{box-sizing:border-box;width:min(94vw,660px);max-width:94vw;ma
 .clip-editor input[type=number]{width:100%;min-width:0;padding:8px 4px;border:1px solid var(--line);border-radius:8px;font-size:16px;text-align:center}
 .clip-editor button,.clip-actions button{cursor:pointer;padding:10px 13px;border-radius:12px;font-size:14px}
 .clip-editor small,.clip-editor output{font-size:13px;color:var(--muted)}
+
+#drop-help:not([hidden]){display:grid;gap:10px;background:var(--card,#fffaf4);color:inherit;border:1px solid var(--line);padding:14px;border-radius:14px;line-height:1.55;font-size:14px}
+#drop-help button[hidden]{display:none!important}
+#drop-help button,#drop-status button{cursor:pointer;min-height:40px;padding:8px 12px;border-radius:12px}
+#drop-status button{display:block;margin:8px auto 0}
+#photos .photo-row{scroll-margin-top:100px}

@@ -1,3 +1,4 @@
+import {droppedMedia} from './media-drop.js?v=1';
 import {openTrim,videoInput} from './video-trim.js?v=1';
 import {stampVideo} from './video-stamp.js?v=2';
 import {isVideo,videoExtension,checkVideo,videoControls} from './case-video.js?v=1';
@@ -151,7 +152,8 @@ async function openCrop(p,onApply=renderPhotos,onError=say){
 }
 
 const drop=$('drop');let selecting=false,dragDepth=0;
-async function addFiles(items,onlyVideo=false){if(busy||fields.disabled||selecting)return;if(!$('deidentified').checked){$('drop-status').textContent='Centang konfirmasi anonimisasi dan izin pasien terlebih dahulu.';say('Konfirmasi anonimisasi dan izin terlebih dahulu.');files.value='';return}if(!items.length)return;selecting=true;busy=true;fields.disabled=true;let added=0;const errors=[];
+async function addFiles(items,onlyVideo=false,fromDrop=false){if(busy||fields.disabled||selecting)return;if(!$('deidentified').checked){$('drop-status').textContent='Centang konfirmasi anonimisasi dan izin pasien terlebih dahulu.';say('Konfirmasi anonimisasi dan izin terlebih dahulu.');files.value='';return}if(!items.length)return;dismissDrop();selecting=true;busy=true;fields.disabled=true;let added=0;const errors=[];
+ const firstVideo=videos.length;
  try{
   for(const file of items){
    let video;
@@ -176,6 +178,13 @@ async function addFiles(items,onlyVideo=false){if(busy||fields.disabled||selecti
   renderPhotos();
   const msg=added+' file ditambahkan. '+photos.length+' foto dan '+videos.length+' video.'+(errors.length?' '+errors.length+' file ditolak. '+[...new Set(errors)].join(' '):'');
   $('drop-status').textContent=msg;say(msg);
+  if(fromDrop&&videos.length>firstVideo){
+   const jump=document.createElement('button');
+   jump.type='button';jump.textContent='Lihat video · Putar / Potong durasi ↓';
+   jump.onclick=()=>$('photos').children[photos.length+firstVideo]?.scrollIntoView({block:'center'});
+   $('drop-status').append(jump);
+   if(!errors.length&&videos.length===firstVideo+1&&added===1)jump.onclick();
+  }
  }finally{selecting=false;busy=false;fields.disabled=false;files.value=''}
 }
 $('pick-files').onclick=()=>{if(busy||fields.disabled)return;if(!$('deidentified').checked){$('drop-status').textContent='Centang konfirmasi anonimisasi dan izin pasien terlebih dahulu.';return}files.click()};
@@ -192,10 +201,37 @@ function clearDrag(){dragDepth=0;drop.classList.remove('drag-active');$('drop-ti
 drop.addEventListener('dragenter',e=>{if(!isFileDrag(e))return;e.preventDefault();dragDepth++;if(!busy&&!fields.disabled){drop.classList.add('drag-active');$('drop-title').textContent='Lepaskan foto atau video di sini'}});
 drop.addEventListener('dragover',e=>{if(!isFileDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect=busy||fields.disabled?'none':'copy'});
 drop.addEventListener('dragleave',e=>{if(!isFileDrag(e))return;dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)clearDrag()});
-drop.addEventListener('drop',e=>{e.preventDefault();clearDrag();addFiles([...e.dataTransfer.files])});
+const help=$('drop-help'),keepImages=$('keep-images');
+function dismissDrop(){help.hidden=true;keepImages.onclick=null}
+$('dismiss-drop').onclick=()=>{dismissDrop();renderPhotos()};
+function dropFeedback(message){$('drop-status').textContent=message;say(message)}
+drop.addEventListener('drop',async e=>{
+ e.preventDefault();clearDrag();
+ if(busy||fields.disabled||selecting)return;
+ dismissDrop();
+ if(!$('deidentified').checked)return dropFeedback('Centang konfirmasi anonimisasi dan izin pasien terlebih dahulu.');
+ selecting=busy=fields.disabled=true;
+ dropFeedback('Memeriksa file yang diterima…');
+ let result;
+ try{result=await droppedMedia(e.dataTransfer)}
+ catch{dropFeedback('File tidak terbaca. Tarik ulang dari Finder.');return}
+ finally{selecting=busy=fields.disabled=false}
+ const {files:received,hasMovie,hint,unreadable}=result;
+ const mac=/Mac/i.test(navigator.platform||'');
+ const stills=received.length&&received.every(f=>['image/jpeg','image/png','image/webp'].includes(f.type));
+ if(!received.length||(!hasMovie&&(hint||(mac&&stills)))){
+  dropFeedback(stills?'Hanya gambar yang diterima. Belum ditambahkan.':'File video belum diterima.');
+  $('drop-explain').textContent='Jika tadi kamu menarik video dari Photos, tarik dulu ke Desktop, lalu tarik file MOV atau MP4 dari Desktop ke sini. Tidak perlu klik Pilih video.';
+  keepImages.hidden=!stills;
+  if(stills)keepImages.onclick=()=>addFiles(received);
+  help.hidden=false;return;
+ }
+ await addFiles(received,false,true);
+ if(unreadable)$('drop-status').append(' Sebagian file tidak terbaca. Coba tarik ulang dari Finder.');
+});
 window.addEventListener('dragover',e=>{if(isFileDrag(e))e.preventDefault()});
 window.addEventListener('drop',e=>{if(isFileDrag(e))e.preventDefault();clearDrag()});
-function reset(){clearPhotos();current=null;f.reset();layoutHelp();$('form-title').textContent='Tambah kasus';dirty=false;renderPhotos()}
+function reset(){dismissDrop();clearPhotos();current=null;f.reset();layoutHelp();$('form-title').textContent='Tambah kasus';dirty=false;renderPhotos()}
 let caseListRows=[],caseListCategories=[],caseListOpen=new Set(),caseListInitialized=false;
 function renderCaseList(){
  const host=$('list'),q=$('case-search').value.trim().toLocaleLowerCase('id'),status=$('case-status-filter').value;
