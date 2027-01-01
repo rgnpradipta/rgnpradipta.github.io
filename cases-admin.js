@@ -19,6 +19,10 @@ function previewSlider(){
  if(!preview.hidden)preview.querySelectorAll('img').forEach((pic,i)=>{if(pic.src!==photos[i].url)pic.src=photos[i].url});
 }
 function layoutHelp(){
+ for(const label of document.querySelectorAll('#photos label[data-photo-index]')){
+  const i=Number(label.dataset.photoIndex),suffix=label.firstChild.textContent.slice(-5);
+  label.firstChild.textContent=(layout.value==='carousel'||i>1?'Keterangan foto '+(i+1):i===0?'Deskripsi Before':'Deskripsi After')+suffix;
+ }
  previewSlider();
  $('layout-help').textContent={
  classic:'Semua foto ditampilkan berurutan.',
@@ -27,7 +31,7 @@ function layoutHelp(){
  slider_extra:'Foto 1 = Before, foto 2 = After, foto 3 = dokumentasi tambahan. Klik panah kanan untuk melihat foto ketiga.',
  slider:'Gunakan dua foto dengan sudut dan rasio sama, lalu geser garis untuk membandingkan.',
  timeline:'Susun foto sesuai tahapan. Isi caption EN dan ID sebagai nama tahap.',
- carousel:'Susun foto sesuai urutan geser. Gunakan minimal 2 foto.',
+ carousel:'Minimal 2 file. Foto tampil satu per satu, dilanjutkan video. Gunakan panah di bawah file untuk mengatur urutan dalam tiap jenis media.',
  single:'Hanya foto cover ditampilkan. Foto lain tetap tersimpan dan dapat tetap diakses jika sudah dipublikasikan.'
  }[layout.value];
  for(const b of document.querySelectorAll('[data-design]'))b.setAttribute('aria-pressed',String(b.dataset.design===layout.value));
@@ -75,7 +79,7 @@ $('drop-status').textContent=media().length?photos.length+' foto dan '+videos.le
  tools.append(play,trim);el.append(title,player,tools);
  if(p.stamped||/-rp\.(mp4|webm)$/.test(p.file_path)){const note=document.createElement('small');note.textContent='✓ Watermark RP sudah terpasang';el.append(note)}
 }else{const img=document.createElement('img');img.alt='Preview foto '+(i+1);if(p.url)img.src=p.url;el.append(img);const cropButton=document.createElement('button');cropButton.type='button';cropButton.className='crop-open';cropButton.textContent=p.cropState?'Edit crop / zoom':'Crop / zoom foto';cropButton.onclick=()=>openCrop(p);el.append(cropButton)}
- for(const k of ['caption_en','caption_id']){const label=document.createElement('label');label.textContent=(video?'Keterangan video '+(i+1):i===0?'Deskripsi Before':i===1?'Deskripsi After':'Keterangan foto '+(i+1))+(k==='caption_en'?' · EN':' · ID');const input=document.createElement('textarea');input.rows=3;input.maxLength=250;input.value=p[k]||'';input.oninput=()=>{p[k]=input.value;dirty=true};label.append(input);el.append(label)}if(!video){const cover=document.createElement('label');cover.className='check';const radio=document.createElement('input');radio.type='radio';radio.name='cover-pick';radio.checked=p.cover;radio.onchange=()=>{photos.forEach(x=>x.cover=x===p);dirty=true};cover.append(radio,document.createTextNode(' Cover'));el.append(cover)}
+ for(const k of ['caption_en','caption_id']){const label=document.createElement('label');if(!video)label.dataset.photoIndex=i;label.textContent=(video?'Keterangan video '+(i+1):layout.value==='carousel'?'Keterangan foto '+(i+1):i===0?'Deskripsi Before':i===1?'Deskripsi After':'Keterangan foto '+(i+1))+(k==='caption_en'?' · EN':' · ID');const input=document.createElement('textarea');input.rows=3;input.maxLength=250;input.value=p[k]||'';input.oninput=()=>{p[k]=input.value;dirty=true};label.append(input);el.append(label)}if(!video){const cover=document.createElement('label');cover.className='check';const radio=document.createElement('input');radio.type='radio';radio.name='cover-pick';radio.checked=p.cover;radio.onchange=()=>{photos.forEach(x=>x.cover=x===p);dirty=true};cover.append(radio,document.createTextNode(' Cover'));el.append(cover)}
  const actions=document.createElement('div');actions.className='photo-actions';for(const [label,fn] of [['↑',()=>{if(i>0)[items[i-1],items[i]]=[items[i],items[i-1]]}],['↓',()=>{if(i<items.length-1)[items[i+1],items[i]]=[items[i],items[i+1]]}],['Lepaskan',()=>{if(p.url?.startsWith('blob:'))URL.revokeObjectURL(p.url);items.splice(i,1);if(!video&&!items.some(x=>x.cover)&&items.length)items[0].cover=true}]] ){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{fn();dirty=true;renderPhotos()};actions.append(b)}el.append(actions);host.append(el)})}
 // Local crop editor: no image leaves the browser before Save case.
 async function openCrop(p,onApply=renderPhotos,onError=say){
@@ -267,11 +271,14 @@ async function cleanImage(file){const url=URL.createObjectURL(file);try{const im
  return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Konversi foto gagal')),'image/jpeg',.92))}finally{URL.revokeObjectURL(url)}}
 f.onsubmit=async e=>{e.preventDefault();if(busy)return;const patch={};for(const k of keys)patch[k]=f.elements[k].value.trim();patch.category_id=patch.category_id||null;patch.featured=f.elements.featured.checked;patch.sort_order=Number(f.elements.sort_order.value)||0;patch.publication_confirmed=$('deidentified').checked;const items=media();
  if(videos.some(p=>p.file&&!p.stamped))return say('Watermark belum terpasang. Pilih ulang video.');
- if(videos.length&&!photos.length)patch.documentation_layout='classic';
+ if(layout.value==='carousel'){
+  if(patch.status==='published'&&items.length<2)return say('Carousel membutuhkan minimal dua file foto atau video.');
+ }
+ else if(videos.length&&!photos.length)patch.documentation_layout='classic';
  else if(videos.length&&photos.length===1)patch.documentation_layout='single';
  else if(patch.status==='published'&&layout.value!=='classic'){
  if(layout.value==='slider_extra'&&photos.length!==3)return say('Reveal Slider + Extra Photo membutuhkan tepat tiga foto.');
- if(['pair','stack','slider'].includes(layout.value)&&photos.length!==2)return say('Layout ini membutuhkan tepat dua foto. Pilih layout lain untuk mempertahankan semua foto.');
+ if(['pair','stack','slider'].includes(layout.value)&&photos.length!==2)return say('Layout ini membutuhkan tepat dua foto. Untuk menampilkan semua foto dan video, pilih Carousel di menu Semua layout.');
  if(photos.length<(layout.value==='single'?1:2))return say('Tambahkan foto sesuai layout atau pilih Single Image untuk satu foto.');
 }if(!patch.title_en){say('Judul EN wajib diisi.');return}if((items.some(p=>p.file)||patch.status==='published')&&!patch.publication_confirmed){say('Konfirmasi anonimisasi dan izin wajib.');return}if(patch.status==='published'&&!confirm('Publikasikan dokumentasi yang sudah dianonimkan dan diizinkan?'))return;busy=true;fields.disabled=true;let caseId=current?.id;try{if(!await isAdmin(c))throw Error('Login admin ulang.');const draft={...patch,status:'draft',featured:false};if(caseId)assert(await c.from('clinical_cases').update(draft).eq('id',caseId).select('id').single());else{const r=assert(await c.from('clinical_cases').insert(draft).select('id').single());caseId=r.id;current=r}for(let i=0;i<items.length;i++){const p=items[i];if(p.file){
  const ext=videoExtension(p.file);
